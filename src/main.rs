@@ -91,8 +91,8 @@ struct Cost {
 struct ContextWindow {
     #[serde(default, deserialize_with = "lenient::option")]
     total_input_tokens: Option<u64>,
-    #[serde(default, deserialize_with = "lenient::option")]
-    context_window_size: Option<u64>,
+    /// Share of the auto-compact window, or of the full window when auto-compact is off.
+    /// Before v2.1.336, always of the full window.
     #[serde(default, deserialize_with = "lenient::option")]
     used_percentage: Option<f64>,
     /// Null before the first API call, and again after `/compact`.
@@ -394,10 +394,9 @@ fn session_sections(input: &Input, now: u64) -> (Vec<Section>, Vec<Section>) {
     {
         let (bg, fg) = usage_colors(pct);
         let mut text = format!("{}%", pct.round() as u64);
-        if let (Some(used), Some(size)) = (cw.total_input_tokens, cw.context_window_size)
-            && size > 0
-        {
-            let _ = write!(text, " {}/{}", fmt_tokens(used), fmt_tokens(size));
+        // Without the window size: the percentage may be of the smaller auto-compact window
+        if let Some(used) = cw.total_input_tokens {
+            let _ = write!(text, " {}", fmt_tokens(used));
         }
         if let Some(cached) = cw
             .current_usage
@@ -695,6 +694,18 @@ mod tests {
     }
 
     #[test]
+    fn context_shows_the_tokens_used_without_the_window_size() {
+        // 74.5k of a 1M window, but 46% of the auto-compact window
+        let input = input(json!({ "context_window": {
+            "used_percentage": 46.4, "total_input_tokens": 74_500,
+            "context_window_size": 1_000_000,
+            "current_usage": { "cache_read_input_tokens": 61_000 },
+        }}));
+        let (left, _) = session_sections(&input, NOW);
+        assert_eq!(left[1].text, "46% 74k \u{21ba}61k");
+    }
+
+    #[test]
     fn warm_cache_shows_hit_ratio_and_whole_minutes() {
         let section = cache(json!({
             "warm": true, "caching_observed": true, "ttl": "1h",
@@ -937,7 +948,7 @@ mod tests {
             "effort": { "level": 3 },
             "prompt_cache": [1, 2],
             "context_window": {
-                "used_percentage": 37, "total_input_tokens": "many", "context_window_size": 200_000,
+                "used_percentage": 37, "total_input_tokens": "many",
             },
             "rate_limits": {
                 "five_hour": { "used_percentage": "high", "resets_at": NOW + 60 },
@@ -1218,7 +1229,7 @@ mod tests {
                 "total_lines_added": 156, "total_lines_removed": 23,
             },
             "context_window": {
-                "used_percentage": 37.2, "total_input_tokens": 74_500, "context_window_size": 200_000,
+                "used_percentage": 37.2, "total_input_tokens": 74_500,
             },
             "prompt_cache": {
                 "warm": true, "caching_observed": true, "ttl": "1h",

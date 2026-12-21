@@ -36,7 +36,7 @@ COLUMNS=100 "$DEST/claude_statusline" <<'JSON'
 {"session_name":"demo","workspace":{"current_dir":"/home/user/dev/myproject"},
  "model":{"display_name":"Opus"},"effort":{"level":"high"},"fast_mode":true,
  "cost":{"total_cost_usd":0.42,"total_duration_ms":754000,"total_lines_added":156,"total_lines_removed":23},
- "context_window":{"total_input_tokens":74500,"context_window_size":200000,"used_percentage":37.2},
+ "context_window":{"total_input_tokens":74500,"used_percentage":37.2},
  "rate_limits":{"five_hour":{"used_percentage":23.5},"seven_day":{"used_percentage":41.2}}}
 JSON
 

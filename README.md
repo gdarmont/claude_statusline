@@ -6,7 +6,7 @@ A powerline-style statusline renderer for [Claude Code](https://code.claude.com/
 
 ```
  claude_statusline   master  ⧉ my-feature ← master  PR #1234 approved            session-name
- Opus ⚡ ✻ high  security-reviewer  +156/-23  37% 74k/200k ↺61k  cache 91% 42m   $0.42  12m34s  5h 24% (2h13m)  7d 41% (3d5h)
+ Opus ⚡ ✻ high  security-reviewer  +156/-23  37% 74k ↺61k  cache 91% 42m   $0.42  12m34s  5h 24% (2h13m)  7d 41% (3d5h)
 ```
 
 The output is two rows: the first says *where* you are working, the second says *how* the session is going. Every section is hidden when its data is absent, so a fresh session in a plain directory renders just the directory and the model.
@@ -128,7 +128,7 @@ Each table entry is one section of the example at the top, listed left to right.
 | Model | `Opus ⚡ ✻ high` | Gray | Model name, then `⚡` when fast mode is on, `✻` when extended thinking is on, and the reasoning effort level |
 | Agent | `security-reviewer` | Orange | Agent the session runs as (`--agent` or agent settings) |
 | Lines changed | `+156/-23` | Olive | Lines added and removed during the session |
-| Context | `37% 74k/200k ↺61k` | Green / Yellow / Red | How full the context window is, tokens used out of its size, and `↺` tokens the last request read from the prompt cache. A `200k+` marker appears past 200k tokens |
+| Context | `37% 74k ↺61k` | Green / Yellow / Red | How close the context is to auto-compaction (how full the window is when auto-compact is off), tokens in use, and `↺` tokens the last request read from the prompt cache. A `200k+` marker appears past 200k tokens |
 | Prompt cache | `cache 91% 42m` | Cyan / Yellow / Slate | Warm: share of this session's input served from the cache, and minutes until it expires (seconds in the last minute); yellow in the last fifth of its TTL. Needs `refreshInterval` to count down while idle. After a request that missed the cache, `miss: tools changed` names the likely cause until the next request. Cold: `cache cold ↻45k`, the tokens your next message re-caches. Hidden when caching isn't observed. Can also [notify you](#cache-expiry-notification) before it expires |
 | Cost | `$0.42` | Purple | **Right-aligned.** Estimated session cost in USD (hidden below $0.01) |
 | Duration | `12m34s` | Indigo | **Right-aligned.** How long the session has been running |
@@ -372,7 +372,6 @@ Claude Code pipes a JSON object to stdin on every refresh. Every field below is 
   },
   "context_window": {
     "total_input_tokens": 74500,
-    "context_window_size": 200000,
     "used_percentage": 37.2,
     "current_usage": { "cache_read_input_tokens": 61000 }
   },
@@ -409,6 +408,7 @@ Notes on availability:
 - `prompt_cache` appears after the main conversation's first API response (v2.1.251+). `expires_at` is `null` while the cache is cold. `last_miss_cause` needs v2.1.260+
 - `pr` appears only while an open PR or GitLab merge request exists for the branch. `kind` is `mr` for a merge request and absent for GitHub (v2.1.234+)
 - `effort` appears only on models supporting the reasoning effort parameter
+- `context_window.used_percentage` is a share of the auto-compact window, or of the full context window when auto-compact is off. Before v2.1.336 it was always of the full window
 - `context_window.current_usage` is `null` before the first API call and after `/compact`
 
 ## Testing

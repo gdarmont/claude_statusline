@@ -25,8 +25,7 @@ session = {
     "workspace": {"current_dir": str(project)},
     "cost": {"total_cost_usd": 0.42, "total_duration_ms": 754000,
              "total_lines_added": 156, "total_lines_removed": 23},
-    "context_window": {"total_input_tokens": 74500, "context_window_size": 200000,
-                       "used_percentage": 37.2,
+    "context_window": {"total_input_tokens": 74500, "used_percentage": 37.2,
                        "current_usage": {"cache_read_input_tokens": 61000}},
     "fast_mode": True, "effort": {"level": "high"}, "thinking": {"enabled": True},
     "rate_limits": {
@@ -40,7 +39,10 @@ session = {
     "pr": {"number": 1234, "url": "https://github.com/o/r/pull/1234", "review_state": "approved"},
     "worktree": {"name": "my-feature", "original_branch": "master"},
 }
-env = dict(os.environ, COLUMNS=str(columns), CLAUDE_STATUSLINE_UPDATE_CHECK="0")
+# Without this machine's own settings, which could put the account's email in the picture
+env = {name: value for name, value in os.environ.items()
+       if not name.startswith("CLAUDE_STATUSLINE_")}
+env |= {"COLUMNS": str(columns), "CLAUDE_STATUSLINE_UPDATE_CHECK": "0"}
 rows = subprocess.run([f"{bin_dir}/claude_statusline"], input=json.dumps(session),
                       capture_output=True, text=True, env=env, check=True).stdout.splitlines()
 
