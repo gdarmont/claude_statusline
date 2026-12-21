@@ -149,6 +149,12 @@ struct PromptCache {
     /// Null right after a compaction until the next request.
     #[serde(default, deserialize_with = "lenient::option")]
     recache_tokens_if_cold: Option<u64>,
+    /// Requests this session that rebuilt content the cache already held.
+    #[serde(default, deserialize_with = "lenient::option")]
+    misses: Option<u64>,
+    /// Tokens those requests wrote to the cache.
+    #[serde(default, deserialize_with = "lenient::option")]
+    miss_recache_tokens: Option<u64>,
     /// Unix seconds of the most recent miss.
     #[serde(default, deserialize_with = "lenient::option")]
     last_miss_at: Option<u64>,
@@ -513,7 +519,22 @@ fn cache_ttl_secs(cache: &PromptCache) -> u64 {
     }
 }
 
+/// Misses this session and the tokens they re-cached: ` \u{2717}3 120k`. Empty without a miss.
+fn cache_miss_total(cache: &PromptCache) -> String {
+    let Some(misses) = cache.misses.filter(|&misses| misses > 0) else {
+        return String::new();
+    };
+    let mut text = format!(" \u{2717}{misses}");
+    if let Some(tokens) = cache.miss_recache_tokens
+        && tokens > 0
+    {
+        let _ = write!(text, " {}", fmt_tokens(tokens));
+    }
+    text
+}
+
 /// Warm: hit ratio and time until the cached prefix expires. Cold: what the next request re-caches.
+/// Both end with the session's misses.
 fn prompt_cache_section(cache: &PromptCache, now: u64) -> Option<Section> {
     if cache.caching_observed != Some(true) {
         return None;
@@ -526,6 +547,7 @@ fn prompt_cache_section(cache: &PromptCache, now: u64) -> Option<Section> {
         {
             let _ = write!(text, " \u{21bb}{}", fmt_tokens(tokens));
         }
+        text.push_str(&cache_miss_total(cache));
         return Some(Section::new(text, SLATE, WHITE));
     };
 
@@ -536,6 +558,7 @@ fn prompt_cache_section(cache: &PromptCache, now: u64) -> Option<Section> {
         let _ = write!(text, " {}%", (ratio * 100.0).round() as u64);
     }
     let _ = write!(text, " {}", fmt_cache_countdown(remaining));
+    text.push_str(&cache_miss_total(cache));
     if let Some(cause) = last_request_miss_cause(cache, ttl_secs) {
         let _ = write!(text, " miss: {}", cause.replace('_', " "));
     }
@@ -772,6 +795,41 @@ mod tests {
             "last_miss_at": NOW - 310, "last_miss_cause": { "causes": ["model_changed"] },
         }));
         assert_eq!(cold.text, "cache cold");
+    }
+
+    #[test]
+    fn cache_misses_add_up_over_the_session() {
+        let with = |misses: Value, tokens: Value| {
+            cache(json!({
+                "warm": true, "caching_observed": true, "ttl": "1h",
+                "expires_at": NOW + 2_520, "hit_ratio": 0.91,
+                "misses": misses, "miss_recache_tokens": tokens,
+            }))
+            .text
+        };
+        assert_eq!(
+            with(json!(3), json!(120_000)),
+            "cache 91% 42m \u{2717}3 120k"
+        );
+        assert_eq!(with(json!(1), Value::Null), "cache 91% 42m \u{2717}1");
+        assert_eq!(with(json!(0), json!(0)), "cache 91% 42m");
+        assert_eq!(with(json!("many"), json!(120_000)), "cache 91% 42m");
+
+        let just_missed = cache(json!({
+            "warm": true, "caching_observed": true, "ttl": "5m", "expires_at": NOW + 240,
+            "misses": 2, "miss_recache_tokens": 80_000,
+            "last_miss_at": NOW - 60, "last_miss_cause": { "causes": ["tools_changed"] },
+        }));
+        assert_eq!(
+            just_missed.text,
+            "cache 4m \u{2717}2 80k miss: tools changed"
+        );
+
+        let cold = cache(json!({
+            "warm": false, "caching_observed": true, "recache_tokens_if_cold": 45_000,
+            "misses": 3, "miss_recache_tokens": 120_000,
+        }));
+        assert_eq!(cold.text, "cache cold \u{21bb}45k \u{2717}3 120k");
     }
 
     #[test]
