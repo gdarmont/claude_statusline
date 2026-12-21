@@ -341,14 +341,16 @@ know. The binary finishes in a few milliseconds, so the cost is negligible.
 
 ## Input format
 
-The schema below was last checked against Claude Code **v2.1.330**. Newer releases add fields the
+The schema below was last checked against Claude Code **v2.1.353**. Newer releases add fields the
 renderer ignores, and a field whose type changes hides its section instead of breaking the line.
 
-To see what a newer Claude Code changed, run `python3 docs/check_schema.py`. It reads the schema
-from the installed `claude` binary and diffs it against
-[`docs/claude-code-payloads.txt`](docs/claude-code-payloads.txt), the full schema as last checked.
+To see what a newer Claude Code changed, run `python3 docs/check_schema.py`. It compares the input
+described in the [official docs](https://code.claude.com/docs/en/statusline#available-data) with
+[`docs/claude-code-payloads.txt`](docs/claude-code-payloads.txt), the copy last checked, and starts
+the installed `claude` for a moment, without sending a prompt, to list fields it sends that the
+docs leave out.
 The [account](#account) section reads a file outside the payload, so the script also checks that
-the binary still keeps the login where `src/account.rs` looks for it, and that your own login has
+`claude` still looks for the login where `src/account.rs` does, and that your own login has
 the fields it reads.
 Once the renderer and this README handle the changes, `--update` records the new version in both.
 

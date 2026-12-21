@@ -1,116 +1,263 @@
 # Payload Claude Code sends the status line command, and where it keeps the login,
-# last checked against 2.1.330.
+# last checked against 2.1.353.
 # Written by docs/check_schema.py --update; run it without to see what changed.
 
-## statusLine: schema from the statusline-setup agent prompt
-{
-  "session_id": "string", // Unique session ID
-  "session_name": "string", // Optional: Human-readable session name set via /rename
-  "prompt_id": "string", // Optional: UUID of the prompt being processed (same as OTel prompt.id)
-  "transcript_path": "string", // Path to the conversation transcript
-  "cwd": "string",         // Current working directory
-  "model": {
-    "id": "string",           // Model ID (e.g., "claude-3-5-sonnet-20241022")
-    "display_name": "string"  // Display name (e.g., "Claude 3.5 Sonnet")
-  },
-  "workspace": {
-    "current_dir": "string",  // Current working directory path
-    "project_dir": "string",  // Project root directory path
-    "added_dirs": ["string"], // Directories added via /add-dir
-    "git_worktree": "string", // Optional: git worktree name when cwd is in a linked worktree
-    "repo": {                 // Optional: repository identity from the origin remote
-      "host": "string",       // Remote host (e.g. github.com)
-      "owner": "string",      // Repository owner/organization (e.g., "anthropics")
-      "name": "string"        // Repository name (e.g., "claude-code")
-    }
-  },
-  "version": "string",        // Claude Code app version (e.g., "1.0.71")
-  "output_style": {
-    "name": "string",         // Output style name (e.g., "default", "Explanatory", "Learning")
-  },
-  "context_window": {
-    "total_input_tokens": number,       // Input tokens currently in the context window (incl. cache reads/writes)
-    "total_output_tokens": number,      // Output tokens from the most recent API response
-    "context_window_size": number,      // Context window size for current model (e.g., 200000)
-    "current_usage": {                   // Token usage from last API call (null if no messages yet)
-      "input_tokens": number,           // Input tokens for current context
-      "output_tokens": number,          // Output tokens generated
-      "cache_creation_input_tokens": number,  // Tokens written to cache
-      "cache_read_input_tokens": number       // Tokens read from cache
-    } | null,
-    "used_percentage": number | null,      // Pre-calculated: % of context used (0-100), null if no messages yet
-    "remaining_percentage": number | null  // Pre-calculated: % of context remaining (0-100), null if no messages yet
-  },
-  "effort": {                  // Optional, only present when the current model supports reasoning effort
-    "level": "low" | "medium" | "high" | "xhigh" | "max"  // Live session effort level
-  },
-  "thinking": {
-    "enabled": boolean         // Whether extended thinking is enabled for this session
-  },
-  "rate_limits": {             // Optional: Claude.ai subscription usage limits, or a Claude gateway spend limit. Only present for subscribers, or behind a gateway that sets a spend limit for you, after first API response, while at least one window is present.
-    "five_hour": {             // Optional: 5-hour limit (present only while the API reports it and its resets_at has not passed)
-      "used_percentage": number,   // Percentage of limit used (0-100)
-      "resets_at": number          // Unix epoch seconds when this window resets
-    },
-    "seven_day": {             // Optional: 7-day weekly limit (present only while the API reports it and its resets_at has not passed)
-      "used_percentage": number,   // Percentage of limit used (0-100)
-      "resets_at": number          // Unix epoch seconds when this window resets
-    },
-    "spend_limit": {           // Optional: behind a Claude gateway, your fullest spend limit (present only while the gateway reports it and its resets_at has not passed)
-      "used_percentage": number,   // Percentage of the limit used (0-100, above 100 once exceeded)
-      "resets_at": number,         // Unix epoch seconds when its period resets
-      "used_usd": number,          // Optional: spend so far this period in USD, from the gateway's meter; absent behind an older gateway or when no limit applies
-      "limit_usd": number,         // Optional: the limit in USD (present with used_usd)
-      "period": "daily" | "weekly" | "monthly"   // Optional: the period the limit covers
-    }
-  },
-  "prompt_cache": {            // Optional: prompt-cache health for the main conversation; present after the first API response
-    "warm": boolean,                    // Cached prefix still inside its TTL right now (false when the last response reported no cache tokens)
-    "caching_observed": boolean,        // Any response reported cache tokens (false = caching off / not reported by this provider)
-    "ttl": "5m" | "1h",                 // TTL the last request wrote
-    "expires_at": number | null,        // Unix epoch seconds when the prefix goes cold; null when the last response reported no cache tokens
-    "requests": number,                 // Main-conversation requests this session
-    "misses": number,                   // Requests whose cached prefix shrank materially without a compaction explaining it
-    "expected_rebuilds": number,        // Prefix rebuilds a compaction / tool-result clearing announced
-    "hit_ratio": number | null,         // cache_read / (cache_read + cache_creation + uncached input), 0-1
-    "cache_write_tokens": number,       // All cache_creation tokens written this session
-    "miss_recache_tokens": number,      // cache_creation tokens written by the requests counted as misses
-    "last_miss_at": number | null,      // Unix epoch seconds of the last miss
-    "last_miss_cause": {                // Likely cause of the most recent miss (client-side heuristic); null when none was diagnosed
-      "causes": ["string"],             // Closed set (services/api/promptCacheLedger.ts PROMPT_CACHE_MISS_CAUSES), e.g. "system_prompt_changed", "tools_changed", "model_changed", "messages_rewritten", "ttl_expired_5m", "ttl_expired_1h", "likely_server_side", "unknown"
-      "tools_added": number,            // Optional counts that accompany some causes
-      "tools_removed": number,
-      "system_char_delta": number
-    } | null,
-    "miss_causes": { "string": number }, // Misses per diagnosed cause this session (same cause names)
-    "recache_tokens_if_cold": number | null  // Tokens the next request re-caches if the cache is cold by then; null right after a compaction
-  },
-  "vim": {                     // Optional, only present when vim mode is enabled
-    "mode": "INSERT" | "NORMAL" | "VISUAL" | "VISUAL LINE"  // Current vim editor mode
-  },
-  "agent": {                    // Optional, only present when Claude is started with --agent flag
-    "name": "string",           // Agent name (e.g., "code-architect", "test-runner")
-    "type": "string"            // Optional: Agent type identifier
-  },
-  "pr": {                       // Optional: open PR/MR for the current branch (mirrors the footer badge)
-    "number": number,           // PR number (or GitLab MR iid)
-    "url": "string",            // PR/MR URL
-    "review_state": "approved" | "pending" | "changes_requested" | "draft",  // Optional review status
-    "kind": "mr"                // Optional: present when this is a GitLab merge request (conventionally shown as !N); absent for GitHub PRs
-  },
-  "worktree": {                 // Optional, only present when in a --worktree session
-    "name": "string",           // Worktree name/slug (e.g., "my-feature")
-    "path": "string",           // Full path to the worktree directory
-    "branch": "string",         // Optional: Git branch name for the worktree
-    "original_cwd": "string",   // The directory Claude was in before entering the worktree
-    "original_branch": "string" // Optional: Branch that was checked out before entering the worktree
-  }
-}
+## statusLine: input as documented at https://code.claude.com/docs/en/statusline.md
+
+## Available data
+
+Claude Code sends the following JSON fields to your script via stdin:
+
+| Field | Description |
+| - | - |
+| `model.id`, `model.display_name` | Current model identifier and display name |
+| `cwd`, `workspace.current_dir` | Current working directory. Both fields contain the same value; `workspace.current_dir` is preferred for consistency with `workspace.project_dir`. |
+| `workspace.project_dir` | Directory where Claude Code was launched, which may differ from `cwd` if the working directory changes during a session |
+| `workspace.added_dirs` | Additional directories added via `/add-dir` or `--add-dir`. Empty array if none have been added |
+| `workspace.git_worktree` | Git worktree name when the current directory is inside a linked worktree created with `git worktree add`. Absent in the main working tree. Populated for any git worktree, unlike `worktree.*`, which is present only while the session is in a [worktree session](https://code.claude.com/docs/en/worktrees.md) |
+| `workspace.repo.host`, `workspace.repo.owner`, `workspace.repo.name` | Repository identity parsed from the `origin` remote, for example, `"github.com"`, `"anthropics"`, `"claude-code"`. Absent outside a git repository or when no `origin` remote is configured. For a gitlab.com project nested in subgroups, `owner` is the full namespace path with slashes, such as `"group/subgroup"` |
+| `cost.total_cost_usd` | Estimated session cost in USD, computed client-side at list price unless a [`modelPricing`](https://code.claude.com/docs/en/settings-reference#modelpricing) table is in effect. May differ from your actual bill. Resets to \$0 when `/clear` starts a new session |
+| `cost.total_duration_ms` | Total wall-clock time the session has been running, in milliseconds. Accumulates across resumes and doesn't include time while the session isn't running |
+| `cost.total_api_duration_ms` | Total time spent waiting for API responses in milliseconds |
+| `cost.total_lines_added`, `cost.total_lines_removed` | Lines of code changed |
+| `context_window.total_input_tokens`, `context_window.total_output_tokens` | Token counts currently in the context window, from the most recent API response. Input includes cache reads and writes |
+| `context_window.context_window_size` | Maximum context window size in tokens |
+| `context_window.used_percentage` | Pre-calculated percentage of context used, described in [context window fields](#context-window-fields) |
+| `context_window.remaining_percentage` | `100` minus `used_percentage` |
+| `context_window.current_usage` | Token counts from the last API call, described in [context window fields](#context-window-fields) |
+| `exceeds_200k_tokens` | Whether the total token count (input, cache, and output tokens combined) from the most recent API response exceeds 200k. This is a fixed threshold regardless of actual context window size. |
+| `fast_mode` | Whether [fast mode](https://code.claude.com/docs/en/fast-mode.md) is enabled for the session |
+| `effort.level` | Reasoning effort level set for the session (`low`, `medium`, `high`, `xhigh`, or `max`), not one that a skill, a subagent, or `ultrathink` set. If you set a level the model doesn't support, this shows the level Claude Code ran instead. A level you change shows here even before it [starts](https://code.claude.com/docs/en/model-config.md#when-a-new-effort-level-starts). With a level in `CLAUDE_CODE_EFFORT_LEVEL`, this shows that level. Absent when the current model does not support the effort parameter |
+| `thinking.enabled` | Whether extended thinking is enabled for the session |
+| `rate_limits.five_hour.used_percentage`, `rate_limits.seven_day.used_percentage` | Percentage of the 5-hour or 7-day rate limit consumed, from 0 to 100 |
+| `rate_limits.five_hour.resets_at`, `rate_limits.seven_day.resets_at` | Unix epoch seconds when the 5-hour or 7-day rate limit window resets |
+| `rate_limits.spend_limit.used_percentage`, `rate_limits.spend_limit.resets_at` | Behind a Claude apps gateway, how much of your spend limit you have used and when its period resets. See [spend limit fields](#spend-limit-fields). Requires Claude Code v2.1.251 or later |
+| `rate_limits.spend_limit.used_usd`, `rate_limits.spend_limit.limit_usd`, `rate_limits.spend_limit.period` | Your estimated spend and your limit in US dollars, and the limit's period. These fields can be absent. See [spend limit fields](#spend-limit-fields). Requires v2.1.284 or later on both Claude Code and the gateway |
+| `prompt_cache` | The session's [prompt cache](https://code.claude.com/docs/en/prompt-caching.md) statistics for the main conversation: hit ratio, misses, and whether the cache is warm. See [prompt cache fields](#prompt-cache-fields) for every field. Absent until the main conversation's first API response. Requires Claude Code v2.1.251 or later |
+| `session_id` | Unique session identifier |
+| `session_name` | Session name. Uses the custom name set with the `--name` flag or `/rename` when one exists, otherwise the AI-generated session title. The [default display name](https://code.claude.com/docs/en/sessions.md#name-your-sessions), such as `my-app-3f`, doesn't populate this field. Absent when the session has neither a custom name nor an AI-generated title |
+| `prompt_id` | UUID identifying the user prompt currently being processed. Matches the [`prompt.id` attribute on OpenTelemetry events](https://code.claude.com/docs/en/monitoring-usage#event-correlation-attributes). Absent until the first user input |
+| `transcript_path` | Path to conversation transcript file |
+| `version` | Claude Code version |
+| `output_style.name` | Name of the current output style |
+| `vim.mode` | Current vim mode (`NORMAL`, `INSERT`, `VISUAL`, or `VISUAL LINE`) when [vim mode](https://code.claude.com/docs/en/interactive-mode.md#vim-editor-mode) is enabled |
+| `agent.name` | Agent name when running with the `--agent` flag or agent settings configured |
+| `pr.number`, `pr.url` | Open pull request for the current branch. Mirrors the PR badge in the footer. In a repository with a GitLab remote, Claude Code fills these fields from the branch's open [merge request](https://code.claude.com/docs/en/interactive-mode.md#gitlab-merge-requests) instead, so `pr.number` is the merge request number. Merge request data requires Claude Code v2.1.234 or later. Absent when not in a git repository, until a pull request or merge request is found, or once it merges or closes |
+| `pr.review_state` | Review status of the open PR: `approved`, `pending`, `changes_requested`, or `draft`. May be independently absent even when `pr` is present |
+| `pr.kind` | `mr` when `pr` describes a [GitLab merge request](https://code.claude.com/docs/en/interactive-mode.md#gitlab-merge-requests). Absent for GitHub pull requests. For a merge request, Claude Code sets `review_state` to `approved` when GitLab reports it mergeable, `pending` for any other open state, and `draft` for a draft. Requires Claude Code v2.1.234 or later |
+| `worktree.name` | Name of the active worktree. Present only while the session is in a [worktree session](https://code.claude.com/docs/en/worktrees.md) |
+| `worktree.path` | Absolute path to the worktree directory |
+| `worktree.branch` | Git branch name for the worktree (for example, `"worktree-my-feature"`). Absent for hook-based worktrees |
+| `worktree.original_cwd` | The directory Claude was in before entering the worktree |
+| `worktree.original_branch` | Git branch checked out before entering the worktree. Absent for hook-based worktrees |
+
+> [accordion] Full JSON schema
+>
+> Your status line command receives this JSON structure via stdin:
+>
+> ```json theme={null}
+> {
+>   "cwd": "/current/working/directory",
+>   "session_id": "abc123...",
+>   "session_name": "my-session",
+>   "prompt_id": "550e8400-e29b-41d4-a716-446655440000",
+>   "transcript_path": "/path/to/transcript.jsonl",
+>   "model": {
+>     "id": "claude-opus-5-5",
+>     "display_name": "Opus"
+>   },
+>   "workspace": {
+>     "current_dir": "/current/working/directory",
+>     "project_dir": "/original/project/directory",
+>     "added_dirs": [],
+>     "git_worktree": "feature-xyz",
+>     "repo": {
+>       "host": "github.com",
+>       "owner": "anthropics",
+>       "name": "claude-code"
+>     }
+>   },
+>   "version": "2.1.90",
+>   "output_style": {
+>     "name": "default"
+>   },
+>   "cost": {
+>     "total_cost_usd": 0.01234,
+>     "total_duration_ms": 45000,
+>     "total_api_duration_ms": 2300,
+>     "total_lines_added": 156,
+>     "total_lines_removed": 23
+>   },
+>   "context_window": {
+>     "total_input_tokens": 15500,
+>     "total_output_tokens": 1200,
+>     "context_window_size": 200000,
+>     "used_percentage": 8,
+>     "remaining_percentage": 92,
+>     "current_usage": {
+>       "input_tokens": 8500,
+>       "output_tokens": 1200,
+>       "cache_creation_input_tokens": 5000,
+>       "cache_read_input_tokens": 2000
+>     }
+>   },
+>   "exceeds_200k_tokens": false,
+>   "prompt_cache": {
+>     "warm": true,
+>     "caching_observed": true,
+>     "ttl": "1h",
+>     "expires_at": 1738429200,
+>     "requests": 14,
+>     "misses": 2,
+>     "expected_rebuilds": 1,
+>     "hit_ratio": 0.91,
+>     "cache_write_tokens": 352000,
+>     "miss_recache_tokens": 310200,
+>     "last_miss_at": 1738425230,
+>     "last_miss_cause": {
+>       "causes": ["tools_changed"],
+>       "tools_added": 2,
+>       "tools_removed": 0
+>     },
+>     "miss_causes": {
+>       "tools_changed": 2
+>     },
+>     "recache_tokens_if_cold": 45000
+>   },
+>   "fast_mode": false,
+>   "effort": {
+>     "level": "high"
+>   },
+>   "thinking": {
+>     "enabled": true
+>   },
+>   "rate_limits": {
+>     "five_hour": {
+>       "used_percentage": 23.5,
+>       "resets_at": 1738425600
+>     },
+>     "seven_day": {
+>       "used_percentage": 41.2,
+>       "resets_at": 1738857600
+>     },
+>     "spend_limit": {
+>       "used_percentage": 62.8,
+>       "resets_at": 1740787200,
+>       "used_usd": 314.12,
+>       "limit_usd": 500,
+>       "period": "monthly"
+>     }
+>   },
+>   "vim": {
+>     "mode": "NORMAL"
+>   },
+>   "agent": {
+>     "name": "security-reviewer"
+>   },
+>   "pr": {
+>     "number": 1234,
+>     "url": "https://github.com/anthropics/claude-code/pull/1234",
+>     "review_state": "pending"
+>   },
+>   "worktree": {
+>     "name": "my-feature",
+>     "path": "/path/to/.claude/worktrees/my-feature",
+>     "branch": "worktree-my-feature",
+>     "original_cwd": "/path/to/project",
+>     "original_branch": "main"
+>   }
+> }
+> ```
+>
+> **Fields that may be absent** (not present in JSON):
+>
+> * `session_name`: appears when a custom name has been set with `--name` or `/rename`, or once an AI-generated session title exists. The default display name, such as `my-app-3f`, doesn't populate it
+> * `prompt_id`: appears only after the first user input
+> * `workspace.git_worktree`: appears only when the current directory is inside a linked git worktree
+> * `workspace.repo`: appears only inside a git repository with an `origin` remote configured
+> * `effort`: appears only when the current model supports the reasoning effort parameter
+> * `vim`: appears only when vim mode is enabled
+> * `agent`: appears only when running with the `--agent` flag or agent settings configured
+> * `pr`: appears only while an open PR or GitLab merge request is found for the current branch, and is removed once it merges or closes. `pr.review_state` and `pr.kind` may be independently absent
+> * `worktree`: appears only while the session is in a [worktree session](https://code.claude.com/docs/en/worktrees.md). When present, `branch` and `original_branch` may also be absent for hook-based worktrees
+> * `rate_limits`: appears only for claude.ai Pro, Max, and Ultra subscribers, or behind a Claude apps gateway that sets a spend limit for you. Even then, it appears only after the first API response in the session. Each window (`five_hour`, `seven_day`, `spend_limit`) may be independently absent, and Claude Code drops a window once its `resets_at` time passes. Use `jq -r '.rate_limits.five_hour.used_percentage // empty'` to handle absence gracefully.
+> * `prompt_cache`: appears after the main conversation's first API response. See [prompt cache fields](#prompt-cache-fields)
+>
+> **Fields that may be `null`**:
+>
+> * `context_window.current_usage`: see [context window fields](#context-window-fields)
+> * `context_window.used_percentage`, `context_window.remaining_percentage`: may be `null` early in the session
+>
+> Handle missing fields with conditional access and null values with fallback defaults in your scripts.
+
+### Context window fields
+
+The `context_window` object describes the live context window from the most recent API response.
+
+* **Combined totals** (`total_input_tokens`, `total_output_tokens`): tokens currently in the context window. `total_input_tokens` is the sum of `input_tokens`, `cache_creation_input_tokens`, and `cache_read_input_tokens`; `total_output_tokens` is the output tokens from the most recent response. Both are `0` before the first API response.
+* **Per-component usage** (`current_usage`): the same token counts broken out by category. Use this when you need cache hits separate from fresh input. `current_usage` is `null` until the conversation has an API response, and `null` or all zeros after `/compact` until the next API call. Treat both as empty.
+
+The `current_usage` object contains:
+
+* `input_tokens`: input tokens in current context
+* `output_tokens`: output tokens generated
+* `cache_creation_input_tokens`: tokens written to cache
+* `cache_read_input_tokens`: tokens read from cache
+
+For what the cache fields mean and how they're billed, see [check cache performance](https://code.claude.com/docs/en/prompt-caching.md#check-cache-performance).
+
+In a local session, `used_percentage` is `total_input_tokens` as a percentage of your [auto-compact window](https://code.claude.com/docs/en/model-config.md#context-window-and-auto-compaction), or of `context_window_size` when auto-compact is off. To track usage against the model's full context window, calculate `total_input_tokens * 100 / context_window_size`. Before v2.1.336, `used_percentage` was a percentage of `context_window_size`.
+
+### Spend limit fields
+
+Behind a [Claude apps gateway with spend limits](https://code.claude.com/docs/en/claude-apps-gateway-spend-limits.md#usage-warnings-in-claude-code), the `rate_limits.spend_limit` object describes the spend limit that applies to you. It appears after the session's first API response and requires Claude Code v2.1.251 or later. Your script receives its fields on separate schedules:
+
+* `used_percentage` and `resets_at`: come with every response, so they are present whenever `spend_limit` is. `used_percentage` runs from 0 to 100, or above 100 once you exceed the limit, and `resets_at` is the Unix epoch seconds when the limit's period resets.
+* `used_usd`, `limit_usd`, and `period`: your estimated spend so far and your limit in US dollars, and the period the limit covers, one of `daily`, `weekly`, or `monthly`. The gateway [computes `used_usd` from token counts](https://code.claude.com/docs/en/claude-apps-gateway-spend-limits#how-requests-are-priced), so it's an estimate and not a billed amount. Claude Code reads them from the gateway in a separate request, about every five minutes while you send requests. The dollar amounts can be about five minutes older than `used_percentage`, so the two may briefly disagree. Requires v2.1.284 or later on both Claude Code and the gateway.
+
+Treat `used_usd`, `limit_usd`, and `period` as optional even when `spend_limit` is present, because your script receives the percentage before them. Read each with a fallback in your script, such as `jq -r '.rate_limits.spend_limit.used_usd // empty'`. Before Claude Code v2.1.295, they stayed absent if you set `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, which turned that request off.
+
+### Prompt cache fields
+
+The `prompt_cache` object summarizes how the session's main conversation is using the [prompt cache](https://code.claude.com/docs/en/prompt-caching.md). Claude Code computes it from the cache token counts in the API's responses, so it works on every provider.
+
+The object appears after the main conversation's first API response. Claude Code doesn't count subagent requests in these statistics. Requires Claude Code v2.1.251 or later.
+
+The table lists each field with its meaning. Timestamps are Unix epoch seconds, the same unit as `rate_limits.*.resets_at`. A short status line usually shows one or two of these; `warm` and `hit_ratio` summarize the cache state most directly.
+
+| Field | Description |
+| - | - |
+| `warm` | Whether the cached prefix is still within its TTL. `false` when the last response reported no cache tokens, even while `caching_observed` is `true` |
+| `caching_observed` | Whether any response this session reported cache tokens. `false` means prompt caching is off, or your provider or gateway doesn't report it |
+| `ttl` | [Cache lifetime](https://code.claude.com/docs/en/prompt-caching.md#cache-lifetime) of the current cached prefix: `"5m"` or `"1h"` |
+| `expires_at` | When the cached prefix leaves its TTL and goes cold, in epoch seconds. `null` when the last response reported no cache tokens |
+| `requests` | API requests recorded for the main conversation this session |
+| `misses` | Requests that re-processed content the cache already held: more than 5% and at least 2,000 tokens of what the request could have read from cache, with no compaction or tool-result clearing to explain the shortfall in cache reads |
+| `expected_rebuilds` | Cache rebuilds that followed a compaction or a clearing of old tool results |
+| `hit_ratio` | Cache read tokens as a fraction of all input tokens this session, from 0 to 1. The denominator counts cache reads, cache writes, and uncached input. `null` while those counts are all zero |
+| `cache_write_tokens` | All tokens written to the cache this session |
+| `miss_recache_tokens` | Tokens written to the cache by the requests counted as misses |
+| `last_miss_at` | When the last miss happened, in epoch seconds. `null` while the session has no misses |
+| `last_miss_cause` | What Claude Code identified as the likely cause of the last miss, described under [Last miss cause](#last-miss-cause). Requires Claude Code v2.1.260 or later |
+| `miss_causes` | How many of this session's diagnosed misses had each cause, keyed by the same cause names as `last_miss_cause`. Requires Claude Code v2.1.260 or later |
+| `recache_tokens_if_cold` | Tokens the next request re-caches if the cache has gone cold by then. `null` right after a compaction or a clearing of old tool results, until the next request records the rewritten conversation's size |
+
+Claude Code shows the same statistics in the terminal, on the [`/usage` command's `Prompt cache (main)` line](https://code.claude.com/docs/en/costs#prompt-cache-statistics).
+
+#### Last miss cause
+
+The `last_miss_cause` object reports what Claude Code identified as the likely cause of the most recent miss. Its `causes` array holds one or more cause names, such as `tools_changed`, `system_prompt_changed`, `ttl_expired_5m`, or `likely_server_side`. The object is `null` until the session's first miss, and again whenever Claude Code couldn't identify a cause for the most recent miss. Requires Claude Code v2.1.260 or later.
+
+Two causes add counts to the object:
+
+* `tools_added` and `tools_removed`: with `tools_changed`, how many tools were added to or removed from the request
+* `system_char_delta`: with `system_prompt_changed`, the change in the system prompt's length, in characters
+
+## statusLine: differences in what claude sends at startup
+scratchpad_dir: string, not in the docs
 
 ## account: where Claude Code keeps the login src/account.rs reads
-found    config file: .claude${suffix}.json in $CLAUDE_CONFIG_DIR, else the home directory
+found    config file: .claude.json in $CLAUDE_CONFIG_DIR
+found    config file: .claude.json in the home directory without it
 found    legacy config file: .config.json in the config directory, read first
 found    suffix: -custom-oauth when CLAUDE_CODE_CUSTOM_OAUTH_URL is set
-found    login: oauthAccount
-found    email: emailAddress
-found    organization: organizationName
