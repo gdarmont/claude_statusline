@@ -27,8 +27,6 @@ struct Input {
     #[serde(default, deserialize_with = "lenient::option")]
     context_window: Option<ContextWindow>,
     #[serde(default, deserialize_with = "lenient::option")]
-    exceeds_200k_tokens: Option<bool>,
-    #[serde(default, deserialize_with = "lenient::option")]
     fast_mode: Option<bool>,
     #[serde(default, deserialize_with = "lenient::option")]
     effort: Option<Effort>,
@@ -411,9 +409,6 @@ fn session_sections(input: &Input, now: u64) -> (Vec<Section>, Vec<Section>) {
             && cached > 0
         {
             let _ = write!(text, " \u{21ba}{}", fmt_tokens(cached));
-        }
-        if input.exceeds_200k_tokens == Some(true) {
-            text.push_str(" 200k+");
         }
         sections.push(Section::new(text, bg, fg).priority(priority::CONTEXT));
     }

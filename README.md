@@ -128,7 +128,7 @@ Each table entry is one section of the example at the top, listed left to right.
 | Model | `Opus ⚡ ✻ high` | Gray | Model name, then `⚡` when fast mode is on, `✻` when extended thinking is on, and the reasoning effort level |
 | Agent | `security-reviewer` | Orange | Agent the session runs as (`--agent` or agent settings) |
 | Lines changed | `+156/-23` | Olive | Lines added and removed during the session |
-| Context | `37% 74k ↺61k` | Green / Yellow / Red | How close the context is to auto-compaction (how full the window is when auto-compact is off), tokens in use, and `↺` tokens the last request read from the prompt cache. A `200k+` marker appears past 200k tokens |
+| Context | `37% 74k ↺61k` | Green / Yellow / Red | How close the context is to auto-compaction (how full the window is when auto-compact is off), tokens in use, and `↺` tokens the last request read from the prompt cache |
 | Prompt cache | `cache 91% 42m` | Cyan / Yellow / Slate | Warm: share of this session's input served from the cache, and minutes until it expires (seconds in the last minute); yellow in the last fifth of its TTL. Needs `refreshInterval` to count down while idle. After a request that missed the cache, `miss: tools changed` names the likely cause until the next request. Cold: `cache cold ↻45k`, the tokens your next message re-caches. Either way, `✗3 120k` counts the requests that missed the cache this session and the tokens they re-cached; hidden while there are none. Hidden when caching isn't observed. Can also [notify you](#cache-expiry-notification) before it expires |
 | Cost | `$0.42` | Purple | **Right-aligned.** Estimated session cost in USD (hidden below $0.01) |
 | Duration | `12m34s` | Indigo | **Right-aligned.** How long the session has been running |
@@ -377,7 +377,6 @@ Claude Code pipes a JSON object to stdin on every refresh. Every field below is 
     "used_percentage": 37.2,
     "current_usage": { "cache_read_input_tokens": 61000 }
   },
-  "exceeds_200k_tokens": false,
   "fast_mode": true,
   "effort": { "level": "high" },
   "thinking": { "enabled": true },
